@@ -333,18 +333,18 @@ function cleanDescription(value) {
 /**
  * Rich EPG block shown in the channel description (Stremio/Nuvio):
  *
- *   **Live**
- *   *Sport*
- *   **Sky Sport F1**
+ *   Live
+ *   Sport
+ *   Sky Sport F1
  *
- *   **IN ONDA ORA (11:00-11:30): KAMPione**
+ *   IN ONDA ORA (11:00-11:30): KAMPione
  *   Uno speciale dedicato…
  *
- *   ▶ **A SEGUIRE (11:30-12:00): Little Italy: La Mercedes di Kimi**
+ *   ▶ A SEGUIRE (11:30-12:00): Little Italy: La Mercedes di Kimi
  *   La Mercedes di Kimi Antonelli.
  *
- * The previous implementation only emitted "Now: … / Next: …"; clients
- * rendered it as a plain two-line note instead of the native EPG layout.
+ * Plain text on purpose: Nuvio/Stremio do not render Markdown in every
+ * description surface, so asterisks would be shown literally.
  */
 function descriptionBlock(guide, channel, now = Date.now(), displayName = '') {
   const { now: currentProgramme, next, channel: guideChannel } = nowNext(guide, channel, now);
@@ -359,14 +359,14 @@ function descriptionBlock(guide, channel, now = Date.now(), displayName = '') {
     (currentProgramme && currentProgramme.category) || (next && next.category) || ''
   ).trim();
 
-  const lines = [`**${labels.live}**`];
-  if (category) lines.push(`*${category}*`);
-  if (channelName) lines.push(`**${channelName}**`);
+  const lines = [labels.live];
+  if (category) lines.push(category);
+  if (channelName) lines.push(channelName);
 
   if (currentProgramme) {
     const range = formatRange(currentProgramme);
     lines.push('');
-    lines.push(`**${labels.now}${range ? ` (${range})` : ''}: ${currentProgramme.title}**`);
+    lines.push(`${labels.now}${range ? ` (${range})` : ''}: ${currentProgramme.title}`);
     const description = cleanDescription(currentProgramme.description);
     if (description) lines.push(description);
   }
@@ -374,7 +374,7 @@ function descriptionBlock(guide, channel, now = Date.now(), displayName = '') {
   if (next) {
     const range = formatRange(next);
     lines.push('');
-    lines.push(`▶ **${labels.next}${range ? ` (${range})` : ''}: ${next.title}**`);
+    lines.push(`▶ ${labels.next}${range ? ` (${range})` : ''}: ${next.title}`);
     const description = cleanDescription(next.description);
     if (description) lines.push(description);
   }

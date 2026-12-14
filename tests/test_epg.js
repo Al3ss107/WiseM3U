@@ -67,7 +67,8 @@ function xmltvTime(ms) {
   ok(epg.programmesBetween(parsed, { name: 'CANALE 5 (1)' }, now - 20 * 60 * 1000, now + 20 * 60 * 1000).length === 1, 'programme overlaps the requested window');
   const block = epg.descriptionBlock(parsed, { name: 'CANALE 5 (1)' }, now);
   ok(block.includes('IN ONDA ORA') && block.includes('Test Programme'), 'description exposes the current programme');
-  ok(block.includes('Live test') && block.includes('*News*'), 'description includes the synopsis and category');
+  ok(block.includes('Live test') && block.split('\n').includes('News'), 'description includes the synopsis and category');
+  ok(!block.includes('**') && !block.includes('*News*'), 'description is plain text (no Markdown shown literally)');
   ok(/IN ONDA ORA \(\d{2}:\d{2}-\d{2}:\d{2}\): Test Programme/.test(block), 'description shows the programme time range');
   ok(block.includes('A SEGUIRE') && block.includes('Next Programme') && block.includes('Next test'), 'description exposes the next programme');
   const englishBlock = epg.descriptionBlock(
@@ -169,10 +170,13 @@ function xmltvTime(ms) {
 
     const preview = await api(`/catalog/tv/wise:${listId}.json`);
     ok(preview.status === 200 && Array.isArray(preview.body.metas) && preview.body.metas.length === 1, 'channel catalog still returns metas');
+    ok(!String(preview.body.metas[0].description || '').includes('Mediaset'), 'catalog description no longer appends the group');
     const metaId = preview.body.metas[0].id;
 
     let meta = await api(`/meta/tv/${encodeURIComponent(metaId)}.json`);
     ok(meta.status === 200 && meta.body.meta, 'meta returned');
+    const detailDescription = String(meta.body.meta.description || '');
+    ok(!detailDescription.includes('Protocol:') && !detailDescription.includes('List:') && !detailDescription.includes('Mediaset'), 'channel description has no path/protocol/list footer');
     ok(String(meta.body.meta.description || '').includes('IN ONDA ORA') && String(meta.body.meta.description || '').includes('Test Programme'), 'detected EPG provides the current programme');
 
     // 2) Global EPG is the fallback when the list has none.

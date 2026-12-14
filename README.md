@@ -127,8 +127,9 @@ built-in trash and can be restored.
 - XMLTV channels are matched by `tvg-id`, `tvg-name` or normalized name.
 - **Rich Now/Next** in channel details and search: category, channel,
   local time range, title and synopsis for the current and next programme,
-  localized from the XMLTV `lang` attribute. Programme rows are exposed as
-  Native EPG videos and a dated catalog for Stremio/Nuvio.
+  localized from the XMLTV `lang` attribute. Channel descriptions contain only
+  this block: the old path/protocol/list footer has been removed. Programme
+  rows are exposed as Native EPG videos and a dated catalog for Stremio/Nuvio.
 - Guides are cached per effective URL set.
 
 ### Stremio / Nuvio output

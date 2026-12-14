@@ -5,7 +5,7 @@
  * from the configured WisePlay lists.
  */
 
-const { flattenStations, findByPath, pathNames } = require('./wiseplay');
+const { flattenStations, findByPath } = require('./wiseplay');
 const { makeBranchSelector, matchesKeywords } = require('./selection');
 const { normalizeStreamUrl, protocolBadge } = require('./protocols');
 const { buildM3U } = require('./m3u');
@@ -654,7 +654,9 @@ async function buildCatalog(config, catId, extras = {}) {
       // the card geometry from posterShape
       posterShape: 'landscape',
       genre: [r.genre],
-      description: [epgLine, r.group].filter(Boolean).join('\n'),
+      // genres already carry the group: keep catalog descriptions focused
+      // on the EPG block
+      description: epgLine || undefined,
       // Nuvio/Stremio use this to keep the channel itself as playback target
       behaviorHints: { isLive: true },
     };
@@ -699,9 +701,7 @@ async function buildMeta(config, id) {
     if ((list.options.disabledChannels || []).includes(ckey)) return null; // excluded channel
     if ((list.options.deletedChannels || []).includes(ckey)) return null; // channel deleted
     if ((list.options.deletedBranches || []).includes(parsed.path)) return null; // branch deleted from the configuration
-    const names = pathNames(entry.tree, parsed.path);
     const genre = (list.options.renames || {})[parsed.path] || node.name;
-    const url = normalizeStreamUrl(st.url, list.options);
     const guide = await epg.getGuide(config, list);
     const now = Date.now();
     const displayName = (list.options.channelRenames || {})[ckey] || st.name;
@@ -721,12 +721,10 @@ async function buildMeta(config, id) {
         // channel detail too: landscape, consistent with the catalog
         posterShape: 'landscape',
         genre: [genre],
-        description: [
-          epgLine,
-          names.join(' › '),
-          url ? `Protocol: ${protocolBadge(url)}` : 'Stream excluded by protocol filters',
-          `List: ${listPrefix(list)}`,
-        ].filter(Boolean).join('\n'),
+        // Only the EPG block: the path, protocol and list footer were
+        // removed from every channel description (they duplicated the UI
+        // metadata and pushed the programme information down).
+        description: epgLine || undefined,
         behaviorHints: {
           isLive: true,
           ...(videos.length ? { hasScheduledVideos: true } : {}),
