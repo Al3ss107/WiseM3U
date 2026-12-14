@@ -617,15 +617,19 @@ function renderListCard(l){
       </div>
     </div>
     ${personal
-      ? `<div class="url copyurl" data-copyurl="${esc(purl)}" role="button" tabindex="0" title="Click to copy the M3U link">
+      ? `<div class="url copyurl" data-copyurl="${esc(purl)}" data-link-title="Personal M3U link" role="button" tabindex="0" title="Click to open the M3U link window">
          Personal list (no remote URL): you choose its content below.
-         Link M3U: <code>${esc(purl)}</code> <button class="ghost small" data-act="copypl" style="margin-left:6px">⧉ copy</button></div>`
-      : `<div class="url copyurl" data-copyurl="${esc(l.url)}" role="button" tabindex="0" title="Click to copy the list URL">${esc(l.url)}</div>`}
+         Link M3U: <code>${esc(purl)}</code> <button class="ghost small" data-act="copypl" style="margin-left:6px">⧉ link</button></div>`
+      : `<div class="url copyurl" data-copyurl="${esc(l.url)}" data-link-title="List link" role="button" tabindex="0" title="Click to open the link window">${esc(l.url)}</div>`}
     <div class="kv" style="margin-top:6px">
       <span data-refreshmeta="${esc(l.id)}">${refreshMeta(l)}</span>
       ${stats ? ` · nodes <b>${stats.nodes}</b> · external branches <b>${stats.external}</b> · imported m3u <b>${stats.m3u}</b> · streams <b>${stats.stations}</b>${stats.failed?` · errors <b>${stats.failed}</b>`:''}` : ''}
     </div>
-    ${stats && stats.truncated ? `<div class="hint" style="margin-top:6px;color:#f5c451">⚠︎ Very large list: imported the first <b>${stats.stations}</b> channels (safety limit). The rest is skipped to avoid exhausting container memory.</div>` : ''}
+    ${stats && stats.truncated ? `<div class="hint" style="margin-top:6px;color:#f5c451">${esc(stats.stopReason === 'station-limit'
+      ? `⚠︎ Very large list: the import stopped after ${stats.stations} channels at the configured safety limit. Increase WISEM3U_MAX_STATIONS or remove the limit.`
+      : stats.stopReason === 'stream-size'
+        ? `⚠︎ Very large list: the import stopped after ${stats.stations} channels because the source exceeds the 2 GB stream safety limit.`
+        : `⚠︎ Very large list: the import stopped after ${stats.stations} channels to protect memory. Split the list or increase the container memory.`)}</div>` : ''}
     ${s.error ? `<div class="err">${esc(s.error)}</div>` : ''}
 
     <details class="fold">
@@ -1098,7 +1102,7 @@ function bindListEvents(){
       const copyurl = ev.target.closest('[data-copyurl]');
       if (copyurl && (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar')){
         ev.preventDefault();
-        copyListLink(copyurl.dataset.copyurl, list.kind === 'personal' ? 'M3U link copied ✔' : 'List link copied ✔');
+        openLinkModal(copyurl.dataset.copyurl, copyurl.dataset.linkTitle || 'List link');
         return;
       }
       const tgl = ev.target.closest('[data-ltgl], [data-ptgl]');
@@ -1158,8 +1162,8 @@ function bindListEvents(){
       if (ev.target.closest('[data-ua-input]')){ toggleUaMenu(card, true); return; }
       const copyurl = ev.target.closest('[data-copyurl]');
       if (copyurl && !ev.target.closest('button, a')){
-        // a click on the URL text copies it; the inner copy button keeps its own handler
-        copyListLink(copyurl.dataset.copyurl, list.kind === 'personal' ? 'M3U link copied ✔' : 'List link copied ✔');
+        // the URL row opens the link window: the link stays editable there
+        openLinkModal(copyurl.dataset.copyurl, copyurl.dataset.linkTitle || 'List link');
         return;
       }
       const ltl = ev.target.closest('[data-ltgl]');
@@ -1352,10 +1356,7 @@ function bindListEvents(){
       if (act === 'eptest') await testEasyProxy(card, list, btn);
       if (act === 'copypl'){
         const base = location.origin.replace(/\/+$/, '');
-        copyText(base + '/personal/' + id + '.m3u').then(
-          () => toast('Personal list M3U link copied ✔'),
-          (e) => toast('Copy failed: ' + e.message, 4000)
-        );
+        openLinkModal(base + '/personal/' + id + '.m3u', 'Personal M3U link');
       }
       if (act === 'plnew'){
         card.querySelector('[data-plnewrow]').style.display = '';
@@ -1568,10 +1569,41 @@ function openActiveModal(list){
   });
 }
 
-function copyListLink(value, message){
+/* ---------- list link modal ---------- */
+
+let LINK_PREV_FOCUS = null;
+
+function closeLinkModal(){
+  const modal = $('#linkModal');
+  if (!modal || modal.hidden) return;
+  modal.hidden = true;
+  document.body.classList.remove('modal-open');
+  if (LINK_PREV_FOCUS && document.contains(LINK_PREV_FOCUS)) LINK_PREV_FOCUS.focus();
+  LINK_PREV_FOCUS = null;
+}
+
+function openLinkModal(value, title){
+  const modal = $('#linkModal');
+  const input = $('#linkModalInput');
+  const heading = $('#linkModalTitle');
+  if (!modal || !input || !heading) return;
+  heading.textContent = title || 'List link';
+  input.value = value || '';
+  LINK_PREV_FOCUS = document.activeElement;
+  modal.hidden = false;
+  document.body.classList.add('modal-open');
+  requestAnimationFrame(() => {
+    input.focus();
+    input.select();
+  });
+}
+
+function copyModalLink(){
+  const input = $('#linkModalInput');
+  const value = input ? input.value.trim() : '';
   if (!value) return;
   copyText(value).then(
-    () => toast(message),
+    () => toast('Link copied ✔'),
     (e) => toast('Copy failed: ' + e.message, 4000)
   );
 }
@@ -2088,9 +2120,19 @@ $('#m3uLink').addEventListener('click', (ev) => {
 $('#activeModal').addEventListener('click', (ev) => {
   if (ev.target.closest('[data-modal-close]')) closeActiveModal();
 });
+$('#linkModal').addEventListener('click', (ev) => {
+  if (ev.target.closest('[data-link-close]')) closeLinkModal();
+});
+$('#linkModalCopy').addEventListener('click', copyModalLink);
+$('#linkModalInput').addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') { ev.preventDefault(); copyModalLink(); }
+});
 document.addEventListener('keydown', (ev) => {
-  const modal = $('#activeModal');
-  if (ev.key === 'Escape' && modal && !modal.hidden) closeActiveModal();
+  if (ev.key !== 'Escape') return;
+  const active = $('#activeModal');
+  const link = $('#linkModal');
+  if (link && !link.hidden) closeLinkModal();
+  else if (active && !active.hidden) closeActiveModal();
 });
 $('#btnAdd').addEventListener('click', addList);
 $('#newUrl').addEventListener('keydown', e=>{ if(e.key==='Enter') addList(); });

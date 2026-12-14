@@ -201,6 +201,25 @@
 
 <div class="toast" id="toast"></div>
 
+<div class="modal" id="linkModal" hidden>
+  <div class="modal-backdrop" data-link-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="linkModalTitle">
+    <div class="modal-head">
+      <h3 id="linkModalTitle">List link</h3>
+      <button type="button" class="modal-close" data-link-close aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <label for="linkModalInput">Link (editable)</label>
+      <input id="linkModalInput" class="linkInput" type="text" spellcheck="false" autocomplete="off">
+      <div class="hint" style="margin-top:8px">Edit the link if needed, then copy it.</div>
+      <div class="modal-actions">
+        <button type="button" class="ghost" data-link-close>Close</button>
+        <button type="button" id="linkModalCopy">⧉ Copy link</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="activeModal" hidden>
   <div class="modal-backdrop" data-modal-close></div>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="activeModalTitle">

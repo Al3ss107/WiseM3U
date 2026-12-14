@@ -7,7 +7,7 @@
  * The mock M3U declares tvg-id="canale5.it" and its own x-tvg-url; the mock
  * XMLTV guide offers a programme around "now". The test checks:
  *   - manifest opt-in (epgProvider + catalog date extra);
- *   - meta.videos with startTime/endTime and Now/Next in the description;
+ *   - meta.videos with startTime/endTime and a rich Now/Next description;
  *   - /catalog/.../date=YYYY-MM-DD.json returns metasDetailed.
  */
 const http = require('http');
@@ -53,17 +53,31 @@ function xmltvTime(ms) {
 <tv>
   <channel id="canale5.it"><display-name>Canale 5 HD.it</display-name></channel>
   <programme start="${xmltvTime(start)}" stop="${xmltvTime(stop)}" channel="canale5.it">
-    <title lang="it">Test Programme</title><desc>Live test</desc><category>News</category>
+    <title lang="it">Test Programme</title><desc lang="it">Live test</desc><category>News</category>
+  </programme>
+  <programme start="${xmltvTime(stop)}" stop="${xmltvTime(stop + 30 * 60 * 1000)}" channel="canale5.it">
+    <title lang="it">Next Programme</title><desc lang="it">Next test</desc><category>News</category>
   </programme>
 </tv>`;
 
   const parsed = epg.parseXmltv(guideXml);
-  ok(parsed && parsed.programmes === 1, 'parser reads one programme');
+  ok(parsed && parsed.programmes === 2, 'parser reads both programmes');
   ok(epg.match(parsed, { name: 'CANALE 5 (1)' }).id === 'canale5.it', 'matches by normalized channel name');
   ok(epg.match(parsed, { tvgId: 'canale5.it' }).id === 'canale5.it', 'matches by tvg-id');
-  ok(epg.programmesBetween(parsed, { name: 'CANALE 5 (1)' }, start, stop).length === 1, 'programme overlaps the requested window');
-  ok(epg.descriptionLine(parsed, { name: 'CANALE 5 (1)' }, now).includes('Now: Test Programme'), 'description exposes Now');
+  ok(epg.programmesBetween(parsed, { name: 'CANALE 5 (1)' }, now - 20 * 60 * 1000, now + 20 * 60 * 1000).length === 1, 'programme overlaps the requested window');
+  const block = epg.descriptionBlock(parsed, { name: 'CANALE 5 (1)' }, now);
+  ok(block.includes('IN ONDA ORA') && block.includes('Test Programme'), 'description exposes the current programme');
+  ok(block.includes('Live test') && block.includes('*News*'), 'description includes the synopsis and category');
+  ok(/IN ONDA ORA \(\d{2}:\d{2}-\d{2}:\d{2}\): Test Programme/.test(block), 'description shows the programme time range');
+  ok(block.includes('A SEGUIRE') && block.includes('Next Programme') && block.includes('Next test'), 'description exposes the next programme');
+  const englishBlock = epg.descriptionBlock(
+    epg.parseXmltv(guideXml.replace(/lang="it"/g, 'lang="en"')),
+    { name: 'CANALE 5 (1)' },
+    now
+  );
+  ok(englishBlock.includes('ON NOW') && englishBlock.includes('UP NEXT'), 'EPG labels follow the XMLTV language');
   ok(epg.__test.cleanUrl('https://github.com/o/r/blob/main/epg.xml') === 'https://raw.githubusercontent.com/o/r/main/epg.xml', 'GitHub blob URL converted to raw');
+  ok(epg.__test.formatClock(Date.UTC(2026, 0, 1, 9, 0), 120) === '11:00', 'description uses the guide timezone, not the container timezone');
 
   // ---- integration ----
   const appPort = await freePort();
@@ -159,7 +173,7 @@ function xmltvTime(ms) {
 
     let meta = await api(`/meta/tv/${encodeURIComponent(metaId)}.json`);
     ok(meta.status === 200 && meta.body.meta, 'meta returned');
-    ok(String(meta.body.meta.description || '').includes('Now: Test Programme'), 'detected EPG provides Now');
+    ok(String(meta.body.meta.description || '').includes('IN ONDA ORA') && String(meta.body.meta.description || '').includes('Test Programme'), 'detected EPG provides the current programme');
 
     // 2) Global EPG is the fallback when the list has none.
     let saved = await api('/api/config', {
@@ -174,7 +188,7 @@ function xmltvTime(ms) {
     ok(saved.status === 200 && saved.body.settings.epgUrl === epgUrl, 'EPG URL saved in the general settings');
     cfg = saved.body;
     meta = await api(`/meta/tv/${encodeURIComponent(metaId)}.json`);
-    ok(String(meta.body.meta.description || '').includes('Now: Test Programme'), 'global EPG is used when the list has none');
+    ok(String(meta.body.meta.description || '').includes('IN ONDA ORA') && String(meta.body.meta.description || '').includes('Test Programme'), 'global EPG is used when the list has none');
 
     // 3) The list EPG overrides the global one.
     const overrideUrl = `http://127.0.0.1:${epgPort}/override.xml`;
@@ -202,7 +216,7 @@ function xmltvTime(ms) {
     ok(Array.isArray(meta.body.meta.videos) && meta.body.meta.videos.length >= 1, 'meta contains programme videos');
     const video = meta.body.meta.videos && meta.body.meta.videos[0];
     ok(video && video.startTime && video.endTime && Date.parse(video.endTime) > Date.parse(video.startTime), 'programme has valid start/end times');
-    ok(String(meta.body.meta.description || '').includes('Now: Override Programme'), 'list EPG overrides the global one');
+    ok(String(meta.body.meta.description || '').includes('Override Programme'), 'list EPG overrides the global one');
 
     const playlist = await fetch(`${base}/playlist.m3u`).then((res) => res.text());
     ok(playlist.includes(overrideUrl) && !playlist.includes(epgUrl), 'M3U header carries the list EPG only');
@@ -211,7 +225,7 @@ function xmltvTime(ms) {
     ok(programmeStream.status === 200 && programmeStream.body.streams.length === 1, 'programme id still resolves to the channel stream');
 
     const search = await api(`/catalog/tv/wise:${listId}/search=canale.json`);
-    ok(search.status === 200 && String(search.body.metas[0].description || '').includes('Now: Override'), 'search result uses the list EPG');
+    ok(search.status === 200 && String(search.body.metas[0].description || '').includes('Override Programme'), 'search result uses the list EPG');
 
     // 4) Empty list EPG + empty global: back to the detected EPG.
     cfg.lists[0].options.epgUrl = '';
@@ -222,7 +236,7 @@ function xmltvTime(ms) {
     });
     ok(saved.status === 200, 'empty EPGs saved');
     meta = await api(`/meta/tv/${encodeURIComponent(metaId)}.json`);
-    ok(String(meta.body.meta.description || '').includes('Now: Test Programme'), 'both empty falls back to the detected EPG');
+    ok(String(meta.body.meta.description || '').includes('IN ONDA ORA') && String(meta.body.meta.description || '').includes('Test Programme'), 'both empty falls back to the detected EPG');
 
     const day = new Date().toISOString().slice(0, 10);
     const dated = await api(`/catalog/tv/wise:${listId}/date=${day}.json`);

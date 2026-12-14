@@ -11,6 +11,7 @@ const { normalizeStreamUrl, protocolBadge } = require('./protocols');
 const { buildM3U } = require('./m3u');
 const cache = require('./cache');
 const epg = require('./epg');
+const catalogExtras = require('./catalogExtras');
 const { effectiveRefreshMinutes } = require('./config');
 
 /**
@@ -616,11 +617,15 @@ async function buildCatalog(config, catId, extras = {}) {
   if (!list) return null;
 
   const { rows } = await listRows(config, list);
-  const genre = extras.genre || '';
+  const genre = catalogExtras.normalizeExtra(extras.genre);
   const needle = String(extras.search || '').trim().toLowerCase();
 
   let filtered = rows;
-  if (genre) filtered = filtered.filter((r) => r.genre === genre);
+  if (genre) {
+    // compare canonical values: trailing spaces and `&amp;` from copy/paste
+    // must not hide a group whose name contains a literal `&`
+    filtered = filtered.filter((r) => r.genre === genre || catalogExtras.normalizeExtra(r.genre) === genre);
+  }
   if (needle) filtered = filtered.filter((r) => r.name.toLowerCase().includes(needle));
 
   const skip = Math.max(0, Number(extras.skip) || 0);
@@ -637,7 +642,7 @@ async function buildCatalog(config, catId, extras = {}) {
   }
 
   const metaOf = (r) => {
-    const epgLine = guide ? epg.descriptionLine(guide, r) : '';
+    const epgLine = guide ? epg.descriptionBlock(guide, r) : '';
     return {
       id: metaId(list.id, r.path, r.idx),
       type: TYPE,
@@ -699,7 +704,8 @@ async function buildMeta(config, id) {
     const url = normalizeStreamUrl(st.url, list.options);
     const guide = await epg.getGuide(config, list);
     const now = Date.now();
-    const epgLine = guide ? epg.descriptionLine(guide, st, now) : '';
+    const displayName = (list.options.channelRenames || {})[ckey] || st.name;
+    const epgLine = guide ? epg.descriptionBlock(guide, st, now, displayName) : '';
     const videos = guide
       ? epg.programmesBetween(guide, st, now - 2 * 60 * 60 * 1000, now + 12 * 60 * 60 * 1000)
           .slice(0, 20)
@@ -709,7 +715,7 @@ async function buildMeta(config, id) {
       meta: {
         id,
         type: TYPE,
-        name: (list.options.channelRenames || {})[ckey] || st.name,
+        name: displayName,
         poster: st.image || node.image || undefined,
         background: st.image || node.image || undefined,
         // channel detail too: landscape, consistent with the catalog

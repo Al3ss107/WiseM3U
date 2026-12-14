@@ -54,6 +54,15 @@ async function api(pathname, options = {}) {
   const sourcePort = await freePort();
   const source = http.createServer((req, res) => {
     res.setHeader('Content-Type', 'audio/x-mpegurl');
+    if (req.url.startsWith('/amp.m3u')) {
+      res.end([
+        '#EXTM3U',
+        '#EXTINF:-1 group-title="News & Sport",Gamma',
+        'http://127.0.0.1:9/gamma.m3u8',
+        '',
+      ].join('\n'));
+      return;
+    }
     res.end([
       '#EXTM3U',
       '#EXTINF:-1 tvg-logo="https://example.com/logo.png" group-title="News",Alpha',
@@ -120,6 +129,36 @@ async function api(pathname, options = {}) {
 
     const refreshed = await api(`/api/lists/${id}/refresh`, { method: 'POST', body: '{}' });
     ok(refreshed.status === 200, 'POST /:id/refresh starts a forced download');
+
+    // A genre with a literal `&` must reach buildCatalog intact. Stremio sends
+    // it unencoded in the path (/genre=News & Sport); the parser must not cut
+    // the value at the first ampersand.
+    const ampAdded = await api('/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ url: `http://127.0.0.1:${sourcePort}/amp.m3u`, name: 'Ampersand' }),
+    });
+    const ampId = ampAdded.body.list && ampAdded.body.list.id;
+    ok(ampAdded.status === 200 && ampId, 'list with & in group-title added');
+    let ampState = null;
+    for (let i = 0; i < 80; i++) {
+      ampState = await api(`/api/lists/${ampId}/state`);
+      if (ampState.body.status === 'ready') break;
+      await sleep(100);
+    }
+    ok(ampState && ampState.body.status === 'ready', 'ampersand list downloaded');
+
+    const rawGenre = encodeURIComponent('News & Sport').replace(/%26/g, '&');
+    const ampCatalog = await api(`/catalog/tv/wise:${ampId}/genre=${rawGenre}.json`);
+    ok(ampCatalog.status === 200, 'catalog request with literal & in genre returns 200');
+    ok(Array.isArray(ampCatalog.body.metas) && ampCatalog.body.metas.length === 1,
+      'literal & genre returns the channel instead of 0 items');
+    ok(ampCatalog.body.metas && ampCatalog.body.metas[0].name === 'Gamma', 'the returned channel is the right one');
+
+    const encodedCatalog = await api(`/catalog/tv/wise:${ampId}/genre=${encodeURIComponent('News & Sport')}.json`);
+    ok(encodedCatalog.status === 200 && encodedCatalog.body.metas.length === 1,
+      'percent-encoded & genre also returns the channel');
+
+    await api(`/api/lists/${ampId}`, { method: 'DELETE' });
 
     const deleted = await api(`/api/lists/${id}`, { method: 'DELETE' });
     ok(deleted.status === 200, 'DELETE /:id removes the list');
