@@ -228,7 +228,6 @@ app.get('/meta/:type/:id.json', async (req, res) => {
     if (!result) return res.status(404).json({ error: 'meta not found' });
     const parsed = playlist.parseMetaId(req.params.id);
     const list = parsed ? cfg.lists.find((l) => l.id === parsed.listId) : null;
-    res.set('Cache-Control', C.META_CACHE_CONTROL);
     res.json(fitPosters(result, req, list));
   } catch (err) {
     console.error('[meta]', err);

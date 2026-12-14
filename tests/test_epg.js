@@ -19,7 +19,6 @@ const path = require('path');
 
 const REPO = path.resolve(__dirname, '..');
 const epg = require(path.join(REPO, 'src', 'epg'));
-const playlist = require(path.join(REPO, 'src', 'playlist'));
 
 let pass = 0, fail = 0;
 const ok = (condition, message) => {
@@ -81,12 +80,6 @@ function xmltvTime(ms) {
   ok(englishBlock.includes('ON NOW') && englishBlock.includes('UP NEXT'), 'EPG labels follow the XMLTV language');
   ok(epg.__test.cleanUrl('https://github.com/o/r/blob/main/epg.xml') === 'https://raw.githubusercontent.com/o/r/main/epg.xml', 'GitHub blob URL converted to raw');
   ok(epg.__test.formatClock(Date.UTC(2026, 0, 1, 9, 0), 120) === '11:00', 'description uses the guide timezone, not the container timezone');
-  const legacy = '**Live**\n*Sport*\n**SKY SPORT F1**\n\nIN ONDA ORA: Test';
-  ok(playlist.__test.stripLegacyDescriptionHeader(legacy, 'SKY SPORT F1') === 'IN ONDA ORA: Test',
-    'legacy Live/category/channel header is stripped at the API boundary');
-  const current = 'IN ONDA ORA: Test\nSynopsis';
-  ok(playlist.__test.stripLegacyDescriptionHeader(current, 'SKY SPORT F1') === current,
-    'current plain-text EPG block is left untouched');
 
   // ---- integration ----
   const appPort = await freePort();
@@ -185,8 +178,6 @@ function xmltvTime(ms) {
     ok(meta.status === 200 && meta.body.meta, 'meta returned');
     const detailDescription = String(meta.body.meta.description || '');
     ok(!detailDescription.includes('Protocol:') && !detailDescription.includes('List:') && !detailDescription.includes('Mediaset'), 'channel description has no path/protocol/list footer');
-    const metaHttp = await fetch(`${base}/meta/tv/${encodeURIComponent(metaId)}.json?token=${token}`);
-    ok(metaHttp.headers.get('cache-control') === 'no-store', 'channel metadata is served with Cache-Control: no-store');
     ok(String(meta.body.meta.description || '').includes('IN ONDA ORA') && String(meta.body.meta.description || '').includes('Test Programme'), 'detected EPG provides the current programme');
 
     // 2) Global EPG is the fallback when the list has none.

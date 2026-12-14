@@ -31,29 +31,6 @@ function proxyStreamUrl(url, list) {
 }
 const JOINER = ' › ';
 
-// Older builds put a "Live" / category / channel-name header in front of the
-// EPG block. Clients cache metadata (Nuvio: 30-60 minutes), so strip it again
-// at the API boundary: no channel can serve the redundant lines, even if a
-// cached tree or an external integration still contains the old block.
-const LEGACY_LIVE_LABELS = new Set([
-  'live', 'in diretta', 'en directo', 'en direct', 'ao vivo', 'в эфире', '直播',
-]);
-
-function stripLegacyDescriptionHeader(description, channelName) {
-  const text = String(description || '');
-  if (!text) return text;
-  const lines = text.split('\n');
-  if (lines.length < 3) return text;
-  const clean = (value) => String(value || '').replace(/^\*+|\*+$/g, '').trim();
-  const first = clean(lines[0]).toLowerCase();
-  const third = clean(lines[2]).toLowerCase();
-  if (!LEGACY_LIVE_LABELS.has(first)) return text;
-  if (channelName && third !== clean(channelName).toLowerCase()) return text;
-  let index = 3;
-  while (index < lines.length && !lines[index].trim()) index++;
-  return lines.slice(index).join('\n').trim();
-}
-
 function listPrefix(list) {
   const mode = list.options.groupPrefix || 'list';
   if (mode === 'none') return '';
@@ -665,7 +642,7 @@ async function buildCatalog(config, catId, extras = {}) {
   }
 
   const metaOf = (r) => {
-    const epgLine = stripLegacyDescriptionHeader(guide ? epg.descriptionBlock(guide, r) : '', r.name);
+    const epgLine = guide ? epg.descriptionBlock(guide, r) : '';
     return {
       id: metaId(list.id, r.path, r.idx),
       type: TYPE,
@@ -728,10 +705,7 @@ async function buildMeta(config, id) {
     const guide = await epg.getGuide(config, list);
     const now = Date.now();
     const displayName = (list.options.channelRenames || {})[ckey] || st.name;
-    const epgLine = stripLegacyDescriptionHeader(
-      guide ? epg.descriptionBlock(guide, st, now) : '',
-      displayName
-    );
+    const epgLine = guide ? epg.descriptionBlock(guide, st, now) : '';
     const videos = guide
       ? epg.programmesBetween(guide, st, now - 2 * 60 * 60 * 1000, now + 12 * 60 * 60 * 1000)
           .slice(0, 20)
@@ -854,5 +828,4 @@ module.exports = {
   parseMetaId,
   listPrefix,
   clearRows,
-  __test: { stripLegacyDescriptionHeader },
 };
