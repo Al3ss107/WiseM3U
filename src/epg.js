@@ -31,14 +31,14 @@ const MAX_DESCRIPTION_CHARS = 1500;
 // XMLTV <title lang="…"> / <desc lang="…"> attribute, so an Italian guide
 // produces "IN ONDA ORA" and an English one "ON NOW".
 const EPG_LABELS = {
-  en: { live: 'Live', now: 'ON NOW', next: 'UP NEXT' },
-  it: { live: 'Live', now: 'IN ONDA ORA', next: 'A SEGUIRE' },
-  es: { live: 'En directo', now: 'AHORA', next: 'A CONTINUACIÓN' },
-  fr: { live: 'En direct', now: 'EN CE MOMENT', next: 'À SUIVRE' },
-  de: { live: 'Live', now: 'JETZT', next: 'ALS NÄCHSTES' },
-  pt: { live: 'Ao vivo', now: 'AGORA', next: 'A SEGUIR' },
-  ru: { live: 'В эфире', now: 'СЕЙЧАС', next: 'ДАЛЕЕ' },
-  zh: { live: '直播', now: '正在播出', next: '即将播出' },
+  en: { now: 'ON NOW', next: 'UP NEXT' },
+  it: { now: 'IN ONDA ORA', next: 'A SEGUIRE' },
+  es: { now: 'AHORA', next: 'A CONTINUACIÓN' },
+  fr: { now: 'EN CE MOMENT', next: 'À SUIVRE' },
+  de: { now: 'JETZT', next: 'ALS NÄCHSTES' },
+  pt: { now: 'AGORA', next: 'A SEGUIR' },
+  ru: { now: 'СЕЙЧАС', next: 'ДАЛЕЕ' },
+  zh: { now: '正在播出', next: '即将播出' },
 };
 
 // One cached guide per effective URL set: lists can use different EPGs.
@@ -333,10 +333,6 @@ function cleanDescription(value) {
 /**
  * Rich EPG block shown in the channel description (Stremio/Nuvio):
  *
- *   Live
- *   Sport
- *   Sky Sport F1
- *
  *   IN ONDA ORA (11:00-11:30): KAMPione
  *   Uno speciale dedicato…
  *
@@ -344,28 +340,21 @@ function cleanDescription(value) {
  *   La Mercedes di Kimi Antonelli.
  *
  * Plain text on purpose: Nuvio/Stremio do not render Markdown in every
- * description surface, so asterisks would be shown literally.
+ * description surface, so asterisks would be shown literally. The "Live",
+ * category and channel-name lines are intentionally absent: the client
+ * already shows them as the page title/genre, and they only pushed the
+ * current programme below the "show more" fold.
  */
-function descriptionBlock(guide, channel, now = Date.now(), displayName = '') {
-  const { now: currentProgramme, next, channel: guideChannel } = nowNext(guide, channel, now);
+function descriptionBlock(guide, channel, now = Date.now()) {
+  const { now: currentProgramme, next } = nowNext(guide, channel, now);
   if (!currentProgramme && !next) return '';
 
   const programme = currentProgramme || next;
   const labels = EPG_LABELS[languageOf(programme.lang)] || EPG_LABELS.en;
-  const channelName = String(
-    displayName || (channel && (channel.name || channel.tvgName)) || (guideChannel && guideChannel.name) || ''
-  ).trim();
-  const category = String(
-    (currentProgramme && currentProgramme.category) || (next && next.category) || ''
-  ).trim();
-
-  const lines = [labels.live];
-  if (category) lines.push(category);
-  if (channelName) lines.push(channelName);
+  const lines = [];
 
   if (currentProgramme) {
     const range = formatRange(currentProgramme);
-    lines.push('');
     lines.push(`${labels.now}${range ? ` (${range})` : ''}: ${currentProgramme.title}`);
     const description = cleanDescription(currentProgramme.description);
     if (description) lines.push(description);
@@ -373,7 +362,7 @@ function descriptionBlock(guide, channel, now = Date.now(), displayName = '') {
 
   if (next) {
     const range = formatRange(next);
-    lines.push('');
+    if (lines.length) lines.push('');
     lines.push(`▶ ${labels.next}${range ? ` (${range})` : ''}: ${next.title}`);
     const description = cleanDescription(next.description);
     if (description) lines.push(description);

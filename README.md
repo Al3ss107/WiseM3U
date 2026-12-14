@@ -125,11 +125,12 @@ built-in trash and can be restored.
   2. the default EPG in the general settings;
   3. the guide declared by the source (`x-tvg-url` / `url-tvg`).
 - XMLTV channels are matched by `tvg-id`, `tvg-name` or normalized name.
-- **Rich Now/Next** in channel details and search: category, channel,
-  local time range, title and synopsis for the current and next programme,
-  localized from the XMLTV `lang` attribute. Channel descriptions contain only
-  this block: the old path/protocol/list footer has been removed. Programme
-  rows are exposed as Native EPG videos and a dated catalog for Stremio/Nuvio.
+- **Rich Now/Next** in channel details and search: local time range, title
+  and synopsis for the current and next programme, localized from the XMLTV
+  `lang` attribute. The description starts directly with the current programme:
+  no redundant `Live`/category/channel header and no path/protocol/list footer.
+  Programme rows are exposed as Native EPG videos and a dated catalog for
+  Stremio/Nuvio.
 - Guides are cached per effective URL set.
 
 ### Stremio / Nuvio output

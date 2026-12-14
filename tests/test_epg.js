@@ -67,8 +67,9 @@ function xmltvTime(ms) {
   ok(epg.programmesBetween(parsed, { name: 'CANALE 5 (1)' }, now - 20 * 60 * 1000, now + 20 * 60 * 1000).length === 1, 'programme overlaps the requested window');
   const block = epg.descriptionBlock(parsed, { name: 'CANALE 5 (1)' }, now);
   ok(block.includes('IN ONDA ORA') && block.includes('Test Programme'), 'description exposes the current programme');
-  ok(block.includes('Live test') && block.split('\n').includes('News'), 'description includes the synopsis and category');
-  ok(!block.includes('**') && !block.includes('*News*'), 'description is plain text (no Markdown shown literally)');
+  ok(block.includes('Live test'), 'description includes the synopsis');
+  ok(block.startsWith('IN ONDA ORA') && !block.startsWith('Live'), 'description starts with the current programme (no redundant header)');
+  ok(!block.includes('**') && !block.includes('*News*') && !block.split('\n').includes('News'), 'description is plain text without category/channel header');
   ok(/IN ONDA ORA \(\d{2}:\d{2}-\d{2}:\d{2}\): Test Programme/.test(block), 'description shows the programme time range');
   ok(block.includes('A SEGUIRE') && block.includes('Next Programme') && block.includes('Next test'), 'description exposes the next programme');
   const englishBlock = epg.descriptionBlock(
