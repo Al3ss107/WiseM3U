@@ -68,6 +68,10 @@ module.exports = {
    *  configuration changes become visible within a minute. */
   PUBLIC_CACHE_CONTROL: 'public, max-age=60',
 
+  /** Channel metadata (description, Now/Next) changes with the live EPG:
+   *  never let a client keep an old copy. */
+  META_CACHE_CONTROL: 'no-store',
+
   /** Responses below this size are not compressed. */
   COMPRESSION_THRESHOLD: 1024,
 };
