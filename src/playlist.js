@@ -705,7 +705,7 @@ async function buildMeta(config, id) {
     const guide = await epg.getGuide(config, list);
     const now = Date.now();
     const displayName = (list.options.channelRenames || {})[ckey] || st.name;
-    const epgLine = guide ? epg.descriptionBlock(guide, st, now, displayName) : '';
+    const epgLine = guide ? epg.descriptionBlock(guide, st, now) : '';
     const videos = guide
       ? epg.programmesBetween(guide, st, now - 2 * 60 * 60 * 1000, now + 12 * 60 * 60 * 1000)
           .slice(0, 20)
