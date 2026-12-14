@@ -13,6 +13,7 @@ const createHistoryRouter = require('./routes/history');
 const createTrashRouter = require('./routes/trash');
 const createListsRouter = require('./routes/lists');
 const epg = require('./epg');
+const catalogExtras = require('./catalogExtras');
 const imgfit = require('./imgfit');
 const live = require('./liveLog');
 const streamdiag = require('./streamdiag');
@@ -188,19 +189,13 @@ function fitPosters(result, req, list) {
 /* ------------------------------------------------------------------ */
 
 // extras arrive as path segments: /genre=X, /search=Y, /skip=N,
-// also combined (/genre=X/skip=100) or joined with & (SDK format)
+// also combined (/genre=X/skip=100) or joined with & (SDK format).
+// Genres may contain a literal `&` ("News & Sport"): the parser only splits
+// on known extra names, never on every ampersand.
 app.get(/^\/catalog\/([^/]+)\/(.+)\.json$/, async (req, res) => {
   try {
     // params[0] = type (tv), params[1] = catalog id + optional extras
-    const parts = req.params[1].split('/');
-    const catId = parts[0].split('|')[0];
-    const extras = {};
-    for (const seg of parts.slice(1)) {
-      for (const kv of seg.split('&')) {
-        const i = kv.indexOf('=');
-        if (i > 0) extras[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1));
-      }
-    }
+    const { catalogId: catId, extras } = catalogExtras.parseCatalogPath(req.params[1]);
     // convenience: also accepts extras as a query string (?genre=…&skip=…)
     if (req.query.search && !extras.search) extras.search = String(req.query.search);
     if (req.query.genre && !extras.genre) extras.genre = String(req.query.genre);

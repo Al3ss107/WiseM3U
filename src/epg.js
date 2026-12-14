@@ -8,7 +8,8 @@
  * a configured XMLTV URL into:
  *   - channel matching by tvg-id, tvg-name and (normalized) channel name;
  *   - `meta.videos` programmes with startTime/endTime (Stremio Native EPG);
- *   - a short Now/Next line in descriptions, which is also visible in Nuvio.
+ *   - a rich Now/Next block in descriptions (time, title, synopsis), which
+ *     Nuvio/Stremio render as their native EPG layout.
  *
  * The guide is cached in RAM for a few minutes: one download serves every
  * channel detail, guide page and search request.
@@ -24,6 +25,21 @@ const MAX_URLS = 4;
 const MAX_GUIDES = 4;
 const MAX_PROGRAMMES = 100000;
 const FETCH_TIMEOUT_MS = 30000;
+const MAX_DESCRIPTION_CHARS = 1500;
+
+// Labels used by the rich channel description. The language comes from the
+// XMLTV <title lang="…"> / <desc lang="…"> attribute, so an Italian guide
+// produces "IN ONDA ORA" and an English one "ON NOW".
+const EPG_LABELS = {
+  en: { live: 'Live', now: 'ON NOW', next: 'UP NEXT' },
+  it: { live: 'Live', now: 'IN ONDA ORA', next: 'A SEGUIRE' },
+  es: { live: 'En directo', now: 'AHORA', next: 'A CONTINUACIÓN' },
+  fr: { live: 'En direct', now: 'EN CE MOMENT', next: 'À SUIVRE' },
+  de: { live: 'Live', now: 'JETZT', next: 'ALS NÄCHSTES' },
+  pt: { live: 'Ao vivo', now: 'AGORA', next: 'A SEGUIR' },
+  ru: { live: 'В эфире', now: 'СЕЙЧАС', next: 'ДАЛЕЕ' },
+  zh: { live: '直播', now: '正在播出', next: '即将播出' },
+};
 
 // One cached guide per effective URL set: lists can use different EPGs.
 const guides = new Map(); // key -> { guide, fetchedAt, error }
@@ -103,24 +119,38 @@ function attr(attrs, name) {
   return m ? decodeEntities(m[1]).trim() : '';
 }
 
-function tagText(body, tag) {
-  const re = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i');
+function tagInfo(body, tag) {
+  const re = new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)<\\/${tag}>`, 'i');
   const m = re.exec(body || '');
-  return m ? decodeEntities(m[1]).replace(/\s+/g, ' ').trim() : '';
+  if (!m) return { text: '', lang: '' };
+  return {
+    text: decodeEntities(m[2]).replace(/\s+/g, ' ').trim(),
+    lang: attr(m[1], 'lang'),
+  };
 }
 
-/** XMLTV time: YYYYMMDDHHMMSS[ +ZZZZ] (seconds/minutes optional). */
-function parseTime(value) {
+function tagText(body, tag) {
+  return tagInfo(body, tag).text;
+}
+
+/**
+ * XMLTV time: YYYYMMDDHHMMSS[ +ZZZZ] (seconds/minutes optional).
+ * Returns the UTC timestamp and the original offset, so the description can
+ * show the guide's wall-clock time even when the container runs in UTC.
+ */
+function parseTimeInfo(value) {
   const m = String(value || '').trim().match(/^(\d{4})(\d{2})(\d{2})(\d{2})?(\d{2})?(\d{2})?\s*([+-]\d{4})?$/);
-  if (!m) return 0;
+  if (!m) return { ms: 0, offset: null };
   const [y, mo, d, h = '0', mi = '0', s = '0'] = [m[1], m[2], m[3], m[4], m[5], m[6]].map((x) => x || '0');
   let ms = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s));
+  let offset = null;
   if (m[7]) {
     const sign = m[7][0] === '-' ? -1 : 1;
     const mins = Number(m[7].slice(1, 3)) * 60 + Number(m[7].slice(3, 5));
-    ms -= sign * mins * 60000;
+    offset = sign * mins;
+    ms -= offset * 60000;
   }
-  return Number.isFinite(ms) ? ms : 0;
+  return { ms: Number.isFinite(ms) ? ms : 0, offset };
 }
 
 /** Lowercase, strip accents/brackets/quality suffixes and punctuation. */
@@ -155,10 +185,13 @@ function parseXmltv(text) {
     if (count >= MAX_PROGRAMMES) break;
     const attrs = m[1];
     const channel = attr(attrs, 'channel');
-    const start = parseTime(attr(attrs, 'start'));
-    const stop = parseTime(attr(attrs, 'stop'));
+    const startInfo = parseTimeInfo(attr(attrs, 'start'));
+    const stopInfo = parseTimeInfo(attr(attrs, 'stop'));
+    const start = startInfo.ms;
+    const stop = stopInfo.ms;
     if (!channel || !start || !stop || stop <= start) continue;
-    const title = tagText(m[2], 'title');
+    const titleInfo = tagInfo(m[2], 'title');
+    const title = titleInfo.text;
     if (!title) continue;
     let ch = channels.get(channel);
     if (!ch) {
@@ -166,13 +199,18 @@ function parseXmltv(text) {
       channels.set(channel, ch);
     }
     const iconMatch = /<icon\b[^>]*\bsrc\s*=\s*"([^"]*)"/i.exec(m[2]);
+    const descInfo = tagInfo(m[2], 'desc');
     const category = tagText(m[2], 'category');
     const episode = tagText(m[2], 'episode-num');
     ch.programmes.push({
       title,
       start,
       stop,
-      description: tagText(m[2], 'desc'),
+      startOffset: startInfo.offset,
+      stopOffset: stopInfo.offset,
+      description: descInfo.text,
+      // title language is the most reliable hint; fall back to the description
+      lang: titleInfo.lang || descInfo.lang || '',
       icon: iconMatch ? decodeEntities(iconMatch[1]).trim() : '',
       category,
       episode,
@@ -239,23 +277,113 @@ function programmesBetween(guide, channel, from, to) {
 /** Current and next programme, used for meta descriptions. */
 function nowNext(guide, channel, now = Date.now()) {
   const hit = match(guide, channel);
-  if (!hit) return { now: null, next: null };
+  if (!hit) return { now: null, next: null, channel: null };
   let currentProgramme = null;
   let next = null;
   for (const p of hit.programmes) {
     if (p.start <= now && p.stop > now) currentProgramme = p;
     else if (p.start > now && (!next || p.start < next.start)) next = p;
   }
-  return { now: currentProgramme, next };
+  return { now: currentProgramme, next, channel: hit };
 }
 
-function descriptionLine(guide, channel, now = Date.now()) {
-  const { now: currentProgramme, next } = nowNext(guide, channel, now);
-  const lines = [];
-  if (currentProgramme) lines.push(`Now: ${currentProgramme.title}`);
-  if (next) lines.push(`Next: ${next.title}`);
+const LANG_ALIASES = {
+  en: 'en', eng: 'en',
+  it: 'it', ita: 'it',
+  es: 'es', spa: 'es',
+  fr: 'fr', fre: 'fr', fra: 'fr',
+  de: 'de', deu: 'de', ger: 'de',
+  pt: 'pt', por: 'pt',
+  ru: 'ru', rus: 'ru',
+  zh: 'zh', zho: 'zh', chi: 'zh',
+};
+
+function languageOf(value) {
+  const code = String(value || '').toLowerCase().split(/[-_]/)[0];
+  return LANG_ALIASES[code] || 'en';
+}
+
+function pad2(value) {
+  return String(value).padStart(2, '0');
+}
+
+/** Wall-clock time in the guide's own offset (fallback: server local time). */
+function formatClock(ms, offset) {
+  if (Number.isFinite(offset)) {
+    const d = new Date(ms + offset * 60000);
+    return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+  }
+  const d = new Date(ms);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+function formatRange(programme) {
+  if (!programme) return '';
+  const start = formatClock(programme.start, programme.startOffset);
+  const stop = formatClock(programme.stop, programme.stopOffset);
+  return start && stop ? `${start}-${stop}` : '';
+}
+
+function cleanDescription(value) {
+  const text = String(value || '').replace(/\s+/g, ' ').trim();
+  if (text.length <= MAX_DESCRIPTION_CHARS) return text;
+  return text.slice(0, MAX_DESCRIPTION_CHARS - 1).trimEnd() + '…';
+}
+
+/**
+ * Rich EPG block shown in the channel description (Stremio/Nuvio):
+ *
+ *   Live
+ *   Sport
+ *   Sky Sport F1
+ *
+ *   IN ONDA ORA (11:00-11:30): KAMPione
+ *   Uno speciale dedicato…
+ *
+ *   ▶ A SEGUIRE (11:30-12:00): Little Italy: La Mercedes di Kimi
+ *   La Mercedes di Kimi Antonelli.
+ *
+ * Plain text on purpose: Nuvio/Stremio do not render Markdown in every
+ * description surface, so asterisks would be shown literally.
+ */
+function descriptionBlock(guide, channel, now = Date.now(), displayName = '') {
+  const { now: currentProgramme, next, channel: guideChannel } = nowNext(guide, channel, now);
+  if (!currentProgramme && !next) return '';
+
+  const programme = currentProgramme || next;
+  const labels = EPG_LABELS[languageOf(programme.lang)] || EPG_LABELS.en;
+  const channelName = String(
+    displayName || (channel && (channel.name || channel.tvgName)) || (guideChannel && guideChannel.name) || ''
+  ).trim();
+  const category = String(
+    (currentProgramme && currentProgramme.category) || (next && next.category) || ''
+  ).trim();
+
+  const lines = [labels.live];
+  if (category) lines.push(category);
+  if (channelName) lines.push(channelName);
+
+  if (currentProgramme) {
+    const range = formatRange(currentProgramme);
+    lines.push('');
+    lines.push(`${labels.now}${range ? ` (${range})` : ''}: ${currentProgramme.title}`);
+    const description = cleanDescription(currentProgramme.description);
+    if (description) lines.push(description);
+  }
+
+  if (next) {
+    const range = formatRange(next);
+    lines.push('');
+    lines.push(`▶ ${labels.next}${range ? ` (${range})` : ''}: ${next.title}`);
+    const description = cleanDescription(next.description);
+    if (description) lines.push(description);
+  }
+
   return lines.join('\n');
 }
+
+// Backwards-compatible name used by older integrations/tests.
+const descriptionLine = descriptionBlock;
 
 /** Converts a guide programme to a Stremio Native EPG video. */
 function toVideo(channelId, programme, now = Date.now()) {
@@ -412,9 +540,10 @@ module.exports = {
   match,
   programmesBetween,
   descriptionLine,
+  descriptionBlock,
   toVideo,
   parseXmltv,
   invalidate,
   cleanUrl,
-  __test: { cleanUrl, decodeEntities, MAX_URLS },
+  __test: { cleanUrl, decodeEntities, MAX_URLS, parseTimeInfo, formatClock },
 };

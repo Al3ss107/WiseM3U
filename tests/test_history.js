@@ -88,6 +88,7 @@ const mkList = (id, name, opts={}) => ({
   ok(!pageHtml.includes('>healthz<'), 'healthz link removed from the header');
   ok(!pageHtml.includes('⏸') && !pageHtml.includes('⭳') && !pageHtml.includes('🔎'), 'log controls use text labels without glyphs');
   ok(pageHtml.includes('id="activeModal"'), 'active playlists modal is present');
+  ok(pageHtml.includes('id="linkModal"') && pageHtml.includes('id="linkModalInput"') && pageHtml.includes('id="linkModalCopy"'), 'list link window is present with an editable input');
   ok(pageHtml.includes('<h2 class="secttl" data-collapsed="0"><span class="n">3</span> Your lists</h2>'), 'lists section is collapsible');
   ok(!pageHtml.includes('btnCopyManifest') && !pageHtml.includes('btnCopyM3u'), 'old copy buttons removed with section 3');
   ok(!pageHtml.includes('Connect Nuvio, Stremio'), 'connect section removed');
@@ -103,7 +104,7 @@ const mkList = (id, name, opts={}) => ({
   ok(jsText.includes('options.epgUrl') && !jsText.includes('catalogName'), 'per-list EPG replaces the catalog name field');
   ok(jsText.includes('manifest copied') && jsText.includes('m3u copied'), 'header links copy their URL');
   ok(jsText.includes('data-active-count') && jsText.includes('openActiveModal'), 'active playlist count opens a preview modal');
-  ok(jsText.includes('data-copyurl'), 'list URL lines copy their link');
+  ok(jsText.includes('data-copyurl') && jsText.includes('openLinkModal') && jsText.includes('copyModalLink'), 'list URL lines open the editable link window');
   ok(jsText.includes('wm-ui-version') && !jsText.includes('__WM_UI_VERSION__'), 'JS reads the version from meta');
 
   // v1: list A with order [X,Y], list B

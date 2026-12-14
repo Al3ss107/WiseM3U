@@ -37,7 +37,7 @@ Admin APIs used by the page (also useful for automation): `/api/config`
 | **WisePlay JSON** | `groups/url` tree, max depth 8, max 6,000 nodes; tolerant JSON (BOM, trailing commas, empty elements, text before/after the payload, `import:false` still resolved, `embed:true` excluded) |
 | **M3U / m3u_plus** | `tvg-id/tvg-name/tvg-logo/group-title` attributes, `#EXTGRP`, EPG (`x-tvg-url`/`url-tvg`), per-branch deduplication |
 | **Xtream (`get.php`)** | imported as m3u_plus; credential/URL detection |
-| **Huge lists** | **streaming** parsing line by line: no MB cap (tested with 581 MB), safety cap of 150,000 channels (configurable), download stopped as soon as the cap is reached, UI warning |
+| **Huge lists** | **streaming** parsing line by line: no MB cap (tested with 581 MB) and **no channel-count limit** by default; optional `WISEM3U_MAX_STATIONS` hard cap, graceful heap guard instead of an OOM, UI warning if a guard stops the import |
 | **Input formats** | raw gzip (even `application/octet-stream`), UTF-8/UTF-16 with and without BOM; magic-number sniffing with explicit messages for ZIP/RAR/7Z, MP4/MKV/AVI/FLV, MPEG-TS/PS; GitHub `blob` links are converted to raw, HTML preview/folder pages are rejected instead of being imported as channels |
 | **Network recovery** | automatic `https→http`, self-signed certificates, public DNS (1.1.1.1/8.8.8.8) + connection by IP, one retry on transient errors; diagnostic 4xx errors (403/404 explained) |
 | **User-Agent** | customizable **per list** (downloads, branches, Xtream panel and logos of that list) with recommended presets (Chrome, Safari, Firefox, Edge, VLC, Kodi, okhttp, IPTV Smarters, FFmpeg) plus free text; default: Chrome 126 + `WiseM3U/x.y`, logos with a "clean" UA |
@@ -69,6 +69,8 @@ background download with state and statistics.
 - enable/disable (`on`/`off`), Refresh, **↩ Restore** (returns the list to the
   state it had when added: resets renames, exclusions, order, merges, moves and
   trash, then re-downloads it from the URL), delete, personal M3U link;
+- clicking a list URL opens a **link window** with an editable URL and a
+  **Copy link** button (personal M3U links use the same window);
 - **Xtream account expiry** badge (from `player_api.php`, 30 min cache);
 - settings: group-title prefix/levels, protocols (AceStream off by default),
   AceStream mode, deduplication (off by default), excluded words, group icon,
@@ -178,7 +180,7 @@ with the selected locale.
 | Feature | Details |
 | --- | --- |
 | **Stremio/Nuvio catalogs** | an enabled list with "show as catalog" becomes a catalog; playlists are the **genres**; `skip` pagination, `search` |
-| **Native EPG** | per-list XMLTV URL, with fallback to the general setting and then to the source's `x-tvg-url`/`url-tvg`; matches `tvg-id`/`tvg-name`/normalized name, shows **Now/Next** in details and search, exposes programme `videos` and a dated `metasDetailed` catalog for Stremio Native EPG; one cached guide per effective URL set |
+| **Native EPG** | per-list XMLTV URL, with fallback to the general setting and then to the source's `x-tvg-url`/`url-tvg`; matches `tvg-id`/`tvg-name`/normalized name, shows a **plain-text rich Now/Next block** in details and search (category, channel, local time range, title and synopsis, localized from the XMLTV `lang`; no path/protocol/list footer), exposes programme `videos` and a dated `metasDetailed` catalog for Stremio Native EPG; one cached guide per effective URL set |
 | **M3U playlist** | multi-level `group-title`, logos, EPG, deduplication, protocol filter; `.m3u8` alias |
 | **Logos** | `/imgfit` with **sharp/libvips** (PNG, JPEG, WebP, SVG, GIF, ICO), 640×360 landscape or 512×512 square canvas, 10% padding, `#101418` background, JPEG disk cache, 302 fallback |
 | **EasyProxy** | stream rewriting to an external instance (HLS/DASH proxy with WARP), with public DNS resolution + connection by IP |
@@ -217,7 +219,7 @@ with the selected locale.
 | `ADMIN_TOKEN` | empty | protects `/configure` and `/api/*` |
 | `LIVE_LOG_BUFFER` | `1000` | events kept in the live logs |
 | `WM_HOT_TREES` | `1` | how many trees to keep in RAM |
-| `WISEM3U_MAX_STATIONS` | `150000` | channel cap per list |
+| `WISEM3U_MAX_STATIONS` | `0` | optional hard cap per list (`0` = no limit) |
 | `STREAM_DIAG_UA` / `STREAM_DIAG_PROBE_TIMEOUT_MS` | VLC / 8 s | stream diagnostics |
 | `NODE_OPTIONS` | `--expose-gc` | set by the entrypoint, extensible |
 

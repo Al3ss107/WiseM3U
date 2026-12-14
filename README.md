@@ -82,8 +82,9 @@ built-in trash and can be restored.
   redirects and `isHost` M3U branches.
 - **M3U/M3U8** and **Xtream Codes M3U_PLUS**, with `tvg-id`, `tvg-name`,
   `tvg-logo`, `group-title` and `#EXTGRP`.
-- **Huge lists**: streaming import with a configurable safety cap (150,000
-  channels by default), no unnecessary full-file buffering.
+- **Huge lists**: streaming import with **no channel-count limit**; an
+  optional `WISEM3U_MAX_STATIONS` hard cap remains available, and a heap guard
+  stops gracefully instead of letting the container run out of memory.
 - **Network recovery**: HTTPS→HTTP fallback, self-signed certificates, public
   DNS with connection by IP, retries on temporary failures and clear messages
   for 403/404/HTML/invalid formats.
@@ -124,8 +125,11 @@ built-in trash and can be restored.
   2. the default EPG in the general settings;
   3. the guide declared by the source (`x-tvg-url` / `url-tvg`).
 - XMLTV channels are matched by `tvg-id`, `tvg-name` or normalized name.
-- **Now/Next** appears in channel details and search; programme rows are exposed
-  as Native EPG videos and a dated catalog for Stremio/Nuvio.
+- **Rich Now/Next** in channel details and search: category, channel,
+  local time range, title and synopsis for the current and next programme,
+  localized from the XMLTV `lang` attribute. Channel descriptions contain only
+  this block: the old path/protocol/list footer has been removed. Programme
+  rows are exposed as Native EPG videos and a dated catalog for Stremio/Nuvio.
 - Guides are cached per effective URL set.
 
 ### Stremio / Nuvio output
@@ -144,6 +148,8 @@ built-in trash and can be restored.
   Chinese; English is the default and fallback.
 - Dark **Dracula** theme, Material 3 layout, collapsible sections and info panels
   next to titles.
+- List URLs open an **editable link window** with a dedicated **Copy link**
+  button; personal M3U links use the same window.
 - Responsive phone layout with compact header, floating Save and back-to-top
   buttons.
 - Live logs with text filter, pause, clear and download.
@@ -204,7 +210,7 @@ Admin APIs used by the page are under `/api/*`.
 | `ADMIN_TOKEN` | empty | protects `/configure` and `/api/*` |
 | `LIVE_LOG_BUFFER` | `1000` | events kept in the live log |
 | `WM_HOT_TREES` | `1` | parsed trees kept in memory |
-| `WISEM3U_MAX_STATIONS` | `150000` | safety cap per list |
+| `WISEM3U_MAX_STATIONS` | `0` | optional hard cap per list (`0` = no limit) |
 | `STREAM_DIAG_UA` | `vlc` | User-Agent used by stream probes |
 | `STREAM_DIAG_PROBE_TIMEOUT_MS` | `8000` | probe timeout |
 | `HISTORY_DIR` | `<data>/history` | configuration snapshots |

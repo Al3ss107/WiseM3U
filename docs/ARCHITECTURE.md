@@ -24,7 +24,8 @@ src/
   cache.js             gzip tree snapshots + in-RAM LRU
   wiseplay.js          WisePlay, M3U and M3U_PLUS download/parsing
   playlist.js          flattening, Stremio/Nuvio catalogs, final M3U, personal lists
-  epg.js               XMLTV download/parsing, channel matching, Now/Next and Native EPG videos
+  epg.js               XMLTV download/parsing, channel matching, rich Now/Next and Native EPG videos
+  catalogExtras.js     Stremio catalog path/extras parser (ampersands in genres)
   m3u.js               M3U parser and builder
   selection.js         branch selection (exclusions, keywords)
   protocols.js         protocol and URL detection
@@ -72,8 +73,9 @@ tests/                 regression suites run by `npm test`
 7. When an XMLTV URL is configured per list, globally, or inherited from an
    M3U (in this priority order), the addon downloads and caches the guide in
    `src/epg.js`: channels are matched
-   by `tvg-id`, `tvg-name` or normalized name, `/meta` exposes Now/Next and
-   programme videos, and the catalog `date` extra returns `metasDetailed`.
+   by `tvg-id`, `tvg-name` or normalized name, `/meta` exposes a rich
+   Now/Next block and programme videos, and the catalog `date` extra returns
+   `metasDetailed`.
 
 ## Conventions
 

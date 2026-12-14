@@ -18,6 +18,7 @@
 const http = require('http');
 const path = require('path');
 const zlib = require('zlib');
+const { execFileSync } = require('child_process');
 
 // the byte limit is no longer an env override: cap tests
 // call collectCapped with an explicit limit (see the huge-response section)
@@ -25,6 +26,19 @@ const zlib = require('zlib');
 process.env.WISEM3U_MAX_STATIONS = '1000';
 
 const REPO = path.resolve(__dirname, '..');
+
+// The production default has no channel-count limit (0 = unlimited), even
+// though this test process sets a low cap below to exercise truncation.
+const defaultCap = execFileSync(process.execPath, [
+  '-e',
+  "delete process.env.WISEM3U_MAX_STATIONS; process.stdout.write(String(require('./src/wiseplay').__test.MAX_STATIONS));",
+], { cwd: REPO }).toString().trim();
+if (defaultCap !== '0') {
+  console.error(`FAIL no channel cap by default (got ${defaultCap})`);
+  process.exit(1);
+}
+console.log('PASS no channel cap by default');
+
 const { buildTree, parseLenientJson, __test } = require(path.join(REPO, 'src', 'wiseplay'));
 const UA = require(path.join(REPO, 'src', 'constants'));
 

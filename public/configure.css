@@ -367,6 +367,8 @@
     background:transparent;color:var(--md-on-surface-variant);font-size:16px;line-height:1;box-shadow:none}
   .modal-close:hover{background:var(--md-surface-4);color:var(--md-on-surface);filter:none}
   .modal-body{padding:10px 16px 16px;overflow:auto}
+  .linkInput{width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+  .modal-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:14px}
   .activePrevRow{display:flex;align-items:baseline;gap:12px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.06)}
   .activePrevRow:last-child{border-bottom:0}
   .activePrevRow b{min-width:0;font-weight:500;overflow-wrap:anywhere}
